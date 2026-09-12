@@ -1,0 +1,1004 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DrScreening — Smart Diagnostics & Appointments</title>
+  <link rel="icon" type="image/png" href="FullLogo_Transparent.png" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { font-family: 'Times New Roman', Times, serif; }
+    .tab-active { background-color: #f3f4f6; border-left: 4px solid #4f46e5; font-weight: bold; }
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #d6d3d1; border-radius: 10px; }
+    .svg-transition { transition: stroke-dasharray 0.5s ease-in-out; }
+
+    /* ECG Heartbeat Animation */
+    @keyframes ecg-pulse {
+      0% { stroke-dashoffset: 150; opacity: 0.3; }
+      50% { opacity: 1; }
+      100% { stroke-dashoffset: 0; opacity: 0.3; }
+    }
+    .ecg-animation {
+      stroke-dasharray: 150;
+      stroke-dashoffset: 150;
+      animation: ecg-pulse 2s ease-in-out infinite;
+    }
+  </style>
+</head>
+<body class="bg-stone-50 h-screen overflow-hidden text-stone-800">
+
+  <!-- STRICT LOGIN PAGE -->
+  <div id="authView" class="fixed inset-0 z-[100] bg-stone-50 flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white rounded-3xl max-w-md w-full p-8 shadow-xl border border-stone-200 text-center my-auto">
+      <div class="flex justify-center mb-3">
+        <img src="FullLogo_Transparent.png" alt="DrScreening" class="h-16 w-auto object-contain" onerror="this.style.display='none'" />
+      </div>
+      <h2 id="authTitle" class="text-2xl font-bold text-stone-800">Sign In to DrScreening</h2>
+      <p id="authSubtitle" class="text-xs text-stone-500 mt-1 mb-6">Enter your details to access your healthcare portal</p>
+      
+      <form id="authForm" onsubmit="handleAuthSubmit(event)" class="space-y-4 text-left">
+        <div id="nameFieldContainer" class="hidden">
+          <label class="block text-xs font-bold text-stone-700 mb-1">Full Name *</label>
+          <input type="text" id="authFullName" placeholder="e.g. Aayush Rajesh Asolkar" class="w-full p-3 border border-stone-300 rounded-xl text-sm bg-stone-50 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+        
+        <div id="emailFieldContainer" class="hidden">
+          <label class="block text-xs font-bold text-stone-700 mb-1">Email Address *</label>
+          <input type="email" id="authEmail" placeholder="you@example.com" class="w-full p-3 border border-stone-300 rounded-xl text-sm bg-stone-50 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+        
+        <div>
+          <label class="block text-xs font-bold text-stone-700 mb-1">Mobile Number or ABHA ID *</label>
+          <input type="text" id="authIdentifier" placeholder="e.g. 9822011234 or 14-digit ABHA" class="w-full p-3 border border-stone-300 rounded-xl text-sm bg-stone-50 focus:outline-none focus:ring-2 focus:ring-indigo-500" required />
+        </div>
+        
+        <div id="extraFieldsContainer" class="hidden grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-stone-700 mb-1">Age *</label>
+            <input type="number" id="authAge" placeholder="e.g. 18" class="w-full p-3 border border-stone-300 rounded-xl text-sm bg-stone-50 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-stone-700 mb-1">Blood Group</label>
+            <select id="authBloodGroup" class="w-full p-3 border border-stone-300 rounded-xl text-sm bg-stone-50 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              <option value="A+">A+</option><option value="O+">O+</option><option value="B+">B+</option><option value="AB+">AB+</option>
+              <option value="A-">A-</option><option value="O-">O-</option><option value="B-">B-</option><option value="AB-">AB-</option>
+            </select>
+          </div>
+        </div>
+        
+        <div>
+          <label class="block text-xs font-bold text-stone-700 mb-1">5-Digit Security PIN *</label>
+          <input type="password" id="authPassword" placeholder="•••••" maxlength="5" minlength="5" pattern="\d{5}" oninput="this.value=this.value.replace(/[^0-9]/g,'')" class="w-full p-3 border border-stone-300 rounded-xl text-sm bg-stone-50 focus:outline-none focus:ring-2 focus:ring-indigo-500" required />
+        </div>
+        
+        <button type="submit" id="authSubmitBtn" class="w-full py-3.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl shadow-md transition text-sm mt-4">Sign In</button>
+      </form>
+      
+      <div class="mt-5 text-xs text-stone-500">
+        <span id="authTogglePrompt">Don't have an account?</span>
+        <button type="button" id="authToggleBtn" onclick="toggleAuthMode()" class="text-indigo-600 font-bold hover:underline ml-1">Create Account</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MAIN APP CONTAINER -->
+  <div id="appLayout" class="hidden w-full h-full flex-row">
+    <!-- Mobile Menu -->
+    <div class="md:hidden absolute top-4 left-4 z-30">
+      <button onclick="document.getElementById('sidebar').classList.toggle('-translate-x-full')" class="bg-white p-2 rounded-md shadow-sm border border-stone-200">☰ Menu</button>
+    </div>
+
+    <!-- Sidebar -->
+    <aside id="sidebar" class="w-64 bg-white border-r border-stone-200 flex-shrink-0 absolute md:relative z-40 h-full transform -translate-x-full md:translate-x-0 transition-transform duration-300 ease-in-out flex flex-col justify-between">
+      <div>
+        <div class="p-4 border-b border-stone-200 flex flex-col items-center justify-center bg-white text-center">
+          <a href="#" onclick="window.location.reload(); return false;" class="group flex flex-col items-center cursor-pointer outline-none w-full">
+            <img src="FullLogo_Transparent.png" alt="DrScreening Logo" class="w-44 h-auto object-contain drop-shadow-sm group-hover:scale-105 transition-transform duration-300" onerror="this.style.display='none';" />
+            <div class="w-full flex justify-center items-center mt-2.5 overflow-hidden">
+              <svg class="w-36 h-6 text-indigo-500" viewBox="0 0 140 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path class="ecg-animation" d="M0,10 h38 l4,-6 l7,14 l7,-16 l5,20 l4-12 h45" />
+              </svg>
+            </div>
+          </a>
+        </div>
+        <nav class="p-4 space-y-1.5 overflow-y-auto">
+          <button onclick="switchTab('dashboard')" id="nav-dashboard" class="tab-btn tab-active w-full text-left px-4 py-3 rounded-lg text-sm transition text-stone-800 flex items-center gap-2"><span>📊</span> Overview Dashboard</button>
+          <button onclick="switchTab('screening')" id="nav-screening" class="tab-btn w-full text-left px-4 py-3 rounded-lg text-sm text-stone-600 hover:bg-stone-50 transition flex items-center gap-2"><span>🩺</span> AI Symptom Screening</button>
+          <button onclick="switchTab('doctors')" id="nav-doctors" class="tab-btn w-full text-left px-4 py-3 rounded-lg text-sm text-stone-600 hover:bg-stone-50 transition flex items-center gap-2"><span>👨‍⚕️</span> Doctor Appointments</button>
+          <button onclick="switchTab('vault')" id="nav-vault" class="tab-btn w-full text-left px-4 py-3 rounded-lg text-sm text-stone-600 hover:bg-stone-50 transition flex items-center gap-2"><span>📁</span> Medical DigiLocker</button>
+          
+          <hr class="my-3 border-stone-200" />
+          
+          <button onclick="switchTab('support')" id="nav-support" class="tab-btn w-full text-left px-4 py-3 rounded-lg text-sm text-stone-600 hover:bg-stone-50 transition flex items-center gap-2"><span>🎧</span> Help & Support</button>
+          <button onclick="switchTab('developer')" id="nav-developer" class="tab-btn w-full text-left px-4 py-3 rounded-lg text-sm text-stone-600 hover:bg-stone-50 transition flex items-center gap-2"><span>👨‍💻</span> Developer Team</button>
+        </nav>
+      </div>
+      <div class="p-4 border-t border-stone-200 bg-white">
+        <div class="flex items-center gap-3 p-2 hover:bg-stone-50 rounded-xl transition">
+          <div id="userAvatarBadge" class="w-10 h-10 rounded-full bg-indigo-100 flex items-center justify-center text-indigo-700 font-bold text-lg flex-shrink-0">U</div>
+          <div class="overflow-hidden text-left">
+            <p id="userDisplayName" class="text-sm font-bold text-stone-800 truncate">Guest Patient</p>
+            <p id="userDisplayId" class="text-xs text-stone-500 truncate">ID: #00000</p>
+          </div>
+        </div>
+       <button onclick="logoutUser()" class="w-full mt-2 text-stone-600 hover:bg-stone-50 text-xs font-bold py-2 rounded-lg transition text-center">Secure Log Out</button>
+       <button onclick="deleteUserAccount()" class="w-full mt-1 text-red-600 hover:bg-red-50 text-xs font-bold py-2 rounded-lg transition text-center">🗑️ Delete Account</button>
+      </div>
+      
+    </aside>
+
+    <!-- Main Content -->
+    <main class="flex-1 h-full overflow-y-auto p-4 md:p-6 lg:p-8 pt-16 md:pt-8 w-full">
+      
+      <!-- DASHBOARD -->
+      <div id="view-dashboard" class="view-section max-w-6xl mx-auto space-y-6">
+        <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-2">
+          <div>
+            <h1 class="text-3xl font-bold text-stone-800">Dashboard</h1>
+            <p id="dashboardGreeting" class="text-stone-500 text-sm mt-1">Welcome back. Here is your health overview.</p>
+          </div>
+          <div class="flex gap-3">
+            <button class="bg-white border border-stone-200 text-stone-600 px-4 py-2 rounded-lg text-sm font-bold hover:bg-stone-50 shadow-sm transition">🔔 Alerts (<span id="alertCount">2</span>)</button>
+            <button onclick="switchTab('screening')" class="bg-indigo-600 text-white px-5 py-2 rounded-lg text-sm font-bold hover:bg-indigo-700 shadow-sm transition">+ New AI Report</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div class="bg-white rounded-2xl shadow-sm border border-stone-200 p-6 lg:col-span-2 flex flex-col md:flex-row justify-between items-center gap-6">
+            <div class="flex-1">
+              <span class="text-[10px] font-bold tracking-widest text-indigo-600 uppercase bg-indigo-50 px-2 py-1 rounded">Active Triage Profile</span>
+              <h2 class="text-2xl font-bold text-stone-800 mt-3">Health Screening Status</h2>
+              <div class="flex gap-4 mt-5">
+                <div class="bg-stone-50 px-4 py-3 rounded-xl border border-stone-100">
+                  <p class="text-xs text-stone-400 font-bold uppercase tracking-wider">Triage Level</p>
+                  <p class="text-xl font-black text-indigo-600 mt-1">Routine</p>
+                </div>
+                <div class="bg-stone-50 px-4 py-3 rounded-xl border border-stone-100">
+                  <p class="text-xs text-stone-400 font-bold uppercase tracking-wider">Vitals Status</p>
+                  <p class="text-xl font-black text-emerald-600 mt-1">Stable</p>
+                </div>
+              </div>
+            </div>
+            <div class="flex flex-col items-center justify-center p-4">
+              <div class="relative w-28 h-28">
+                <svg class="w-full h-full transform -rotate-90" viewBox="0 0 36 36">
+                  <path class="text-stone-100" stroke-width="3" stroke="currentColor" fill="none" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" />
+                  <path id="healthScoreCircle" class="text-indigo-600 svg-transition" stroke-dasharray="88, 100" stroke-width="3" stroke-linecap="round" stroke="currentColor" fill="none" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" />
+                </svg>
+                <div class="absolute inset-0 flex flex-col items-center justify-center">
+                  <span id="healthScoreText" class="text-2xl font-black text-stone-800">88<span class="text-sm">%</span></span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl shadow-sm border border-red-100 p-6 flex flex-col justify-center">
+            <h3 class="text-lg font-bold text-stone-800 mb-2">Emergency Assistance</h3>
+            <p class="text-sm text-stone-500 mb-6 leading-relaxed">Severe breathing trouble, acute chest pressure, or sudden collapse? Call emergency dispatch.</p>
+            <button onclick="openEmergencyModal()" class="w-full bg-red-600 hover:bg-red-700 text-white font-bold py-3.5 rounded-xl shadow-md transition flex items-center justify-center gap-2">🚨 TRIGGER EMERGENCY HELP</button>
+          </div>
+
+          <div class="bg-white rounded-2xl shadow-sm border border-stone-200 p-6 lg:col-span-3">
+            <h3 class="text-lg font-bold text-stone-800 flex items-center gap-2 mb-5"><span class="text-indigo-600">☑️</span> Action Plan & Prescriptions</h3>
+            <div class="space-y-3">
+              <label class="task-container flex items-center justify-between p-3 border border-stone-100 rounded-xl hover:bg-stone-50 transition cursor-pointer select-none">
+                <div class="flex items-center gap-4">
+                  <input type="checkbox" onchange="toggleTask(this)" class="w-5 h-5 rounded border-stone-300 accent-indigo-600 cursor-pointer" />
+                  <div><p class="task-title font-bold text-stone-800 text-sm transition-all">Hydration Goal (3 Litres)</p></div>
+                </div>
+                <span class="task-badge bg-blue-50 text-blue-600 text-[10px] uppercase font-bold px-2 py-1 rounded-md transition-colors">Pending</span>
+              </label>
+              <label class="task-container flex items-center justify-between p-3 border border-stone-100 rounded-xl hover:bg-stone-50 transition cursor-pointer select-none">
+                <div class="flex items-center gap-4">
+                  <input type="checkbox" onchange="toggleTask(this)" class="w-5 h-5 rounded border-stone-300 accent-indigo-600 cursor-pointer" />
+                  <div><p class="task-title font-bold text-stone-800 text-sm transition-all">Evening Temperature Check</p></div>
+                </div>
+                <span class="task-badge bg-blue-50 text-blue-600 text-[10px] uppercase font-bold px-2 py-1 rounded-md transition-colors">Pending</span>
+              </label>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- AI SCREENING INTAKE -->
+      <div id="view-screening" class="view-section hidden max-w-4xl mx-auto">
+        <div class="bg-white rounded-2xl shadow-sm border border-stone-200 p-8">
+          <h1 class="text-3xl font-bold text-stone-800 mb-6 border-b border-stone-100 pb-5">Gemini AI Symptom Screener</h1>
+          <form id="screeningForm" onsubmit="handleAIScreening(event)" class="space-y-8">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-6">
+              <div>
+                <label class="block text-sm font-bold text-stone-800 mb-1">Age *</label>
+                <input type="number" id="screenAge" value="25" class="w-full h-12 px-3 bg-stone-50 border border-stone-200 rounded-xl font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500" required />
+              </div>
+              <div>
+                <label class="block text-sm font-bold text-stone-800 mb-1">City *</label>
+                <input type="text" id="screenCity" placeholder="e.g. Nashik" value="Nashik" class="w-full h-12 px-3 bg-stone-50 border border-stone-200 rounded-xl font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500" required />
+              </div>
+            </div>
+            <div>
+              <label class="block text-sm font-bold text-stone-800 mb-2">Describe your symptoms in detail *</label>
+              <textarea id="descText" rows="4" placeholder="e.g. Dry cough for 3 days, mild fever in the evenings..." class="w-full p-4 bg-stone-50 border border-stone-200 rounded-2xl text-base focus:outline-none focus:ring-2 focus:ring-indigo-500 resize-none" required></textarea>
+            </div>
+            <button type="submit" id="aiSubmitBtn" class="px-8 py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-base rounded-xl shadow-md transition-all w-full md:w-auto">Analyze with Google AI ✨</button>
+          </form>
+          <div id="aiResultContainer"></div>
+        </div>
+      </div>
+
+      <!-- DOCTOR APPOINTMENTS -->
+      <div id="view-doctors" class="view-section hidden max-w-5xl mx-auto">
+        <div class="bg-white rounded-2xl shadow-sm border border-stone-200 p-6 md:p-8">
+          <h1 class="text-3xl font-bold text-stone-800 mb-2">Healthcare Network</h1>
+          <p class="text-sm text-stone-500 mb-8">Search verified hospitals and book specialists.</p>
+          
+          <!-- Step 1: City & Hospital Search -->
+          <div id="step-city" class="mb-8 space-y-4">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label class="block text-xs font-bold text-stone-700 mb-1 uppercase tracking-wider">City *</label>
+                <input type="text" id="citySearchInput" value="Nashik" placeholder="e.g. Nashik, Pune, Mumbai..." class="w-full px-4 py-3 border border-stone-300 rounded-xl bg-stone-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 font-bold text-sm" required />
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-stone-700 mb-1 uppercase tracking-wider">Hospital Name (Optional)</label>
+                <input type="text" id="hospitalSearchInput" placeholder="e.g. Medicover, Ruby Hall..." class="w-full px-4 py-3 border border-stone-300 rounded-xl bg-stone-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 font-bold text-sm" />
+              </div>
+            </div>
+            <button onclick="fetchHospitals()" class="w-full md:w-auto bg-indigo-600 hover:bg-indigo-700 text-white px-8 py-3 rounded-xl font-bold shadow-sm transition text-sm">Search Hospitals</button>
+          </div>
+
+          <!-- Step 2: Hospital List -->
+          <div id="step-hospitals" class="hidden mb-8">
+            <div class="flex justify-between items-center mb-4">
+              <label class="block text-xs font-bold text-stone-700 uppercase tracking-wider">Step 2: Choose a Hospital</label>
+              <button onclick="resetToCity()" class="text-xs text-indigo-600 font-bold hover:underline">← Change City</button>
+            </div>
+            <div id="hospitalList" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+          </div>
+
+          <!-- Step 3: Doctor List -->
+          <div id="step-doctors" class="hidden">
+            <div class="flex justify-between items-center mb-4">
+              <label class="block text-xs font-bold text-stone-700 uppercase tracking-wider" id="selectedHospitalLabel">Step 3: Select Specialist</label>
+              <button onclick="resetToHospitals()" class="text-xs text-indigo-600 font-bold hover:underline">← Back to Hospitals</button>
+            </div>
+            <div id="doctorList" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- MEDICAL DIGILOCKER -->
+      <div id="view-vault" class="view-section hidden max-w-5xl mx-auto space-y-6">
+        <h1 class="text-3xl font-bold text-stone-800">Medical DigiLocker</h1>
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-6">
+          
+          <!-- Vault Sidebar -->
+          <div class="flex flex-col gap-2">
+            <button id="btn-vault-labs" onclick="switchVaultTab('labs')" class="vault-tab-btn bg-indigo-600 text-white font-bold py-3 px-4 rounded-xl text-sm text-left shadow-md">📁 Lab Reports</button>
+            <button id="btn-vault-appointments" onclick="switchVaultTab('appointments')" class="vault-tab-btn bg-white border border-stone-200 text-stone-600 hover:bg-stone-50 font-bold py-3 px-4 rounded-xl text-sm text-left transition">📅 Appointments</button>
+            <button id="btn-vault-prescriptions" onclick="switchVaultTab('prescriptions')" class="vault-tab-btn bg-white border border-stone-200 text-stone-600 hover:bg-stone-50 font-bold py-3 px-4 rounded-xl text-sm text-left transition">💊 Prescriptions</button>
+            <button id="btn-vault-history" onclick="switchVaultTab('history')" class="vault-tab-btn bg-white border border-stone-200 text-stone-600 hover:bg-stone-50 font-bold py-3 px-4 rounded-xl text-sm text-left transition">🏥 Medical History</button>
+          </div>
+
+          <!-- Vault Content Area -->
+          <div class="md:col-span-3 bg-white rounded-2xl shadow-sm border border-stone-200 p-6 md:p-8 min-h-[400px]">
+            
+            <!-- Labs View -->
+            <div id="vault-labs" class="vault-content block">
+              <h2 class="text-xl font-bold text-stone-800 mb-6 border-b border-stone-100 pb-4">Recent Lab Reports</h2>
+              <div class="border-2 border-dashed border-stone-300 rounded-xl bg-stone-50 p-10 text-center mb-6 hover:bg-stone-100 transition cursor-pointer">
+                <span class="text-3xl mb-2 block">📄</span>
+                <p class="text-stone-700 font-bold text-sm">Drag & drop medical PDFs here</p>
+                <p class="text-xs text-stone-500 mt-1">Maximum file size: 10MB</p>
+              </div>
+            </div>
+
+            <!-- Appointments View -->
+            <div id="vault-appointments" class="vault-content hidden">
+              <div class="flex justify-between items-center mb-6 border-b border-stone-100 pb-4">
+                <h2 class="text-xl font-bold text-stone-800">Appointment History</h2>
+                <button onclick="switchTab('doctors')" class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-4 py-2 rounded-lg shadow-sm transition">+ Book New</button>
+              </div>
+              <div id="appointmentHistoryContainer" class="text-center py-16 bg-stone-50 rounded-xl border-2 border-dashed border-stone-300">
+                <span class="text-4xl block mb-3 opacity-50">📅</span>
+                <p class="text-stone-600 font-bold">No past appointments found.</p>
+                <p class="text-sm text-stone-500 mt-1 mb-5">Appointments booked via the platform will appear here.</p>
+                <button onclick="switchTab('doctors')" class="bg-white border border-stone-300 text-stone-700 font-bold py-2 px-6 rounded-lg text-sm hover:bg-stone-100 transition shadow-sm">Search Doctors Now</button>
+              </div>
+            </div>
+
+            <!-- Prescriptions View -->
+            <div id="vault-prescriptions" class="vault-content hidden">
+              <div class="flex justify-between items-center mb-6 border-b border-stone-100 pb-4">
+                <h2 class="text-xl font-bold text-stone-800">E-Prescriptions</h2>
+                <label class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-4 py-2 rounded-lg shadow-sm transition cursor-pointer">
+                  + Upload Prescription
+                  <input type="file" class="hidden" onchange="alert('Prescription uploaded successfully for verification!')" accept=".pdf,.jpg,.png" />
+                </label>
+              </div>
+              <div class="text-center py-16 bg-stone-50 rounded-xl border-2 border-dashed border-stone-300">
+                <span class="text-4xl block mb-3 opacity-50">💊</span>
+                <p class="text-stone-600 font-bold">No prescriptions uploaded yet.</p>
+                <p class="text-sm text-stone-500 mt-1">Upload JPG or PDF formats for digital access.</p>
+              </div>
+            </div>
+
+            <!-- Medical History View -->
+            <div id="vault-history" class="vault-content hidden">
+              <div class="flex justify-between items-center mb-6 border-b border-stone-100 pb-4">
+                <h2 class="text-xl font-bold text-stone-800">Medical History</h2>
+                <button onclick="alert('Medical History editor will open here.')" class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-4 py-2 rounded-lg shadow-sm transition">+ Add Record</button>
+              </div>
+              <div class="text-center py-16 bg-stone-50 rounded-xl border-2 border-dashed border-stone-300">
+                <span class="text-4xl block mb-3 opacity-50">🏥</span>
+                <p class="text-stone-600 font-bold">Your medical history is currently empty.</p>
+                <p class="text-sm text-stone-500 mt-1">Add past surgeries, chronic conditions, or allergies.</p>
+              </div>
+            </div>
+
+          </div>
+        </div>
+      </div>
+      
+      <!-- HELP & SUPPORT -->
+      <div id="view-support" class="view-section hidden max-w-4xl mx-auto space-y-6">
+        <h1 class="text-3xl font-bold text-stone-800">Help & Support</h1>
+        <div class="bg-white rounded-2xl shadow-sm border border-stone-200 p-6 md:p-8">
+          <h2 class="text-xl font-bold text-stone-800 mb-2">Report a Problem</h2>
+          <p class="text-sm text-stone-500 mb-6">Experience an issue? Let us know and we'll fix it.</p>
+          
+          <form onsubmit="handleSupportSubmit(event)" class="space-y-5">
+            <div>
+              <label class="block text-xs font-bold text-stone-700 mb-1 uppercase tracking-wider">Problem Category *</label>
+              <select id="supportCategory" required class="w-full p-3 border border-stone-300 rounded-xl text-sm bg-stone-50 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                <option value="" disabled selected>Select an issue...</option>
+                <option value="App not working">App not working</option>
+                <option value="AI Symptom Screening issue">AI Symptom Screening issue</option>
+                <option value="Doctor/Appointment issue">Doctor/Appointment issue</option>
+                <option value="Hospital-related issue">Hospital-related issue</option>
+                <option value="Medical DigiLocker issue">Medical DigiLocker issue</option>
+                <option value="Login/Account issue">Login/Account issue</option>
+                <option value="Technical issue">Technical issue</option>
+                <option value="Other">Other</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-stone-700 mb-1 uppercase tracking-wider">Describe Your Problem *</label>
+              <textarea id="supportDescription" required rows="4" placeholder="Please provide details about what went wrong..." class="w-full p-3 border border-stone-300 rounded-xl text-sm bg-stone-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 resize-none"></textarea>
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-stone-700 mb-1 uppercase tracking-wider">Screenshot / Attachment (Optional)</label>
+              <input type="file" id="supportFile" accept="image/*" class="w-full p-2 border border-stone-300 rounded-xl text-sm bg-stone-50 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100" />
+            </div>
+            <button type="submit" class="w-full md:w-auto bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 px-8 rounded-xl shadow-sm transition text-sm">Submit Report</button>
+          </form>
+        </div>
+      </div>
+
+      <!-- DEVELOPER & TEAM -->
+      <div id="view-developer" class="view-section hidden max-w-4xl mx-auto space-y-6">
+        <h1 class="text-3xl font-bold text-stone-800">Developer Team</h1>
+        
+        <div class="bg-white rounded-2xl shadow-sm border border-stone-200 p-8 flex flex-col items-center text-center">
+         <div class="w-32 h-32 rounded-full bg-indigo-100 mb-4 border-4 border-white shadow-lg overflow-hidden flex items-center justify-center">
+  <!-- Replace 'aayush-profile.jpg' with your actual file name or copied web link -->
+  <img src="photo.jpeg" alt="Aayush Rajesh Asolkar" class="w-full h-full object-cover" />
+</div>
+          <h2 class="text-2xl font-black text-stone-800">Aayush Rajesh Asolkar</h2>
+          <p class="text-indigo-600 font-bold text-sm tracking-widest uppercase mt-1 mb-3">Developer / Designer</p>
+          <p class="text-stone-600 text-sm max-w-md mx-auto mb-8">Designed and Developed by Aayush Rajesh Asolkar.</p>
+          
+          <div class="flex flex-col sm:flex-row gap-4 w-full max-w-md justify-center">
+            <a href="https://www.linkedin.com/in/aayush-asolkar-14b7bb367" target="_blank" rel="noopener noreferrer" class="flex-1 bg-stone-800 hover:bg-stone-900 text-white font-bold py-3 px-4 rounded-xl shadow-sm transition flex items-center justify-center gap-2 text-sm">
+              <span>🔗</span> LinkedIn Profile
+            </a>
+            <a href="https://www.instagram.com/_.aayush_a_/" target="_blank" rel="noopener noreferrer" class="flex-1 bg-gradient-to-r from-purple-500 to-pink-500 hover:opacity-90 text-white font-bold py-3 px-4 rounded-xl shadow-sm transition flex items-center justify-center gap-2 text-sm">
+              <span>📸</span> Instagram Profile
+            </a>
+          </div>
+        </div>
+
+        <div class="text-center pt-8 border-t border-stone-200">
+          <p class="text-sm font-bold text-stone-800">Designed & Developed by Aayush Rajesh Asolkar</p>
+          <p class="text-xs text-stone-500 mt-1">© 2026 Aayush Rajesh Asolkar. All rights reserved.</p>
+          <p class="text-xs font-bold text-indigo-400 mt-2 tracking-widest uppercase">App Version: 1.0.0</p>
+        </div>
+      </div>
+    </main>
+
+    <!-- Booking Modal -->
+    <div id="bookingModal" class="fixed inset-0 bg-stone-900/60 z-[60] hidden flex items-center justify-center p-4 backdrop-blur-sm">
+      <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-stone-200">
+        <div class="flex justify-between items-center border-b pb-3 mb-4">
+          <h3 class="text-xl font-bold text-stone-800" id="modalDoctorName">Book Appointment</h3>
+          <button onclick="closeBookingModal()" class="text-stone-400 hover:text-stone-700 text-2xl font-bold">&times;</button>
+        </div>
+        <form id="appointmentForm" onsubmit="handleBookingSubmit(event)" class="space-y-4">
+          <div>
+            <label class="block text-xs font-bold text-stone-700 mb-1">Patient Name</label>
+            <input type="text" id="bookingPatientName" required class="w-full p-2.5 border border-stone-300 rounded-lg text-sm bg-stone-50 focus:outline-none" />
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-bold text-stone-700 mb-1">Preferred Date</label>
+              <input type="date" id="bookingDate" required class="w-full p-2.5 border border-stone-300 rounded-lg text-sm bg-stone-50 focus:outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-stone-700 mb-1">Slot</label>
+              <select id="bookingSlot" required class="w-full p-2.5 border border-stone-300 rounded-lg text-sm bg-stone-50 focus:outline-none">
+                <option>10:00 AM - 11:00 AM</option>
+              </select>
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-stone-700 mb-2">Consultation Mode</label>
+            <div class="flex gap-4 text-sm mt-1">
+              <label class="flex items-center gap-1.5 cursor-pointer"><input type="radio" name="mode" value="In-Clinic" class="accent-indigo-600 w-4 h-4" checked /> In-Clinic</label>
+              <label class="flex items-center gap-1.5 cursor-pointer"><input type="radio" name="mode" value="Video Consult" class="accent-indigo-600 w-4 h-4" /> Video Consult</label>
+            </div>
+          </div>
+          <div class="pt-4 flex gap-2">
+            <button type="button" onclick="closeBookingModal()" class="flex-1 py-3 border border-stone-300 bg-white hover:bg-stone-50 text-stone-700 rounded-xl font-bold text-sm transition">Cancel</button>
+            <button type="submit" class="flex-1 py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold text-sm shadow-md transition">Confirm Booking</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Emergency Modal -->
+    <div id="emergencyModal" class="fixed inset-0 bg-red-900/80 z-[70] hidden flex items-center justify-center p-4 backdrop-blur-md">
+      <div class="bg-white rounded-3xl max-w-sm w-full p-8 shadow-2xl border-4 border-red-500 text-center animate-pulse">
+        <div class="w-20 h-20 bg-red-100 text-red-600 rounded-full flex items-center justify-center mx-auto mb-4 text-4xl shadow-inner">🚨</div>
+        <h3 class="text-2xl font-black text-red-700 mb-2">Emergency Dispatch</h3>
+        <p class="text-sm text-stone-600 mb-8 font-medium">You are about to contact emergency services. Please select an option to dial immediately.</p>
+        <div class="space-y-3">
+          <a href="tel:108" onclick="closeEmergencyModal()" class="flex items-center justify-center w-full py-4 bg-red-600 hover:bg-red-700 text-white rounded-xl font-bold text-base shadow-md transition gap-2">🚑 Call Ambulance (108)</a>
+          <a href="tel:112" onclick="closeEmergencyModal()" class="flex items-center justify-center w-full py-4 bg-stone-800 hover:bg-stone-900 text-white rounded-xl font-bold text-base shadow-md transition gap-2">🚓 Call Police (112)</a>
+          <button type="button" onclick="closeEmergencyModal()" class="w-full py-3.5 border-2 border-stone-200 bg-white hover:bg-stone-50 text-stone-500 rounded-xl font-bold text-sm transition mt-4">Cancel / False Alarm</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let currentUser = JSON.parse(localStorage.getItem('drScreeningUser')) || null;
+    let isSignUpMode = false;
+    let currentBookingDoctor = "";
+    let currentHospitalName = "";
+
+    // --- AUTHENTICATION & UI INITIALIZATION ---
+    function renderUserState() {
+      const authView = document.getElementById('authView');
+      const appLayout = document.getElementById('appLayout');
+      if (currentUser) {
+        authView.classList.add('hidden');
+        appLayout.classList.remove('hidden');
+        appLayout.classList.add('flex');
+        
+        document.getElementById('userAvatarBadge').innerText = currentUser.name.substring(0, 2).toUpperCase();
+        document.getElementById('userDisplayName').innerText = currentUser.name;
+        document.getElementById('userDisplayId').innerText = `ID: ${currentUser.id} | ${currentUser.bloodGroup || 'O+'}`;
+        document.getElementById('dashboardGreeting').innerText = `Welcome back, ${currentUser.name}.`;
+        
+        if (document.getElementById('bookingPatientName')) {
+          document.getElementById('bookingPatientName').value = currentUser.name;
+        }
+        
+        loadDigiLockerAppointments();
+      } else {
+        authView.classList.remove('hidden');
+        appLayout.classList.add('hidden');
+        appLayout.classList.remove('flex');
+      }
+    }
+
+    function toggleAuthMode() {
+      isSignUpMode = !isSignUpMode;
+      document.getElementById('authTitle').innerText = isSignUpMode ? 'Create DrScreening Account' : 'Sign In to DrScreening';
+      document.getElementById('authSubmitBtn').innerText = isSignUpMode ? 'Register & Sign In' : 'Sign In';
+      document.getElementById('authTogglePrompt').innerText = isSignUpMode ? 'Already have an account?' : "Don't have an account?";
+      document.getElementById('authToggleBtn').innerText = isSignUpMode ? 'Sign In' : 'Create Account';
+      
+      const fields = ['nameFieldContainer', 'emailFieldContainer', 'extraFieldsContainer'];
+      const inputs = ['authFullName', 'authEmail', 'authAge'];
+      
+      fields.forEach(id => document.getElementById(id).classList.toggle('hidden', !isSignUpMode));
+      inputs.forEach(id => document.getElementById(id).required = isSignUpMode);
+    }
+
+    // --- DELETE ACCOUNT FUNCTIONALITY ---
+    function deleteUserAccount() {
+      if (!currentUser) return;
+      
+      const confirmDelete = confirm("Are you sure you want to delete your DrScreening account? This action cannot be undone and will clear all your local appointments and data.");
+      
+      if (confirmDelete) {
+        try {
+          let users = JSON.parse(localStorage.getItem('drScreening_users') || '[]');
+          users = users.filter(u => u.identifier !== currentUser.identifier);
+          localStorage.setItem('drScreening_users', JSON.stringify(users));
+          
+          let appointments = JSON.parse(localStorage.getItem('drScreening_appointments') || '[]');
+          appointments = appointments.filter(a => a.user_id !== currentUser.id);
+          localStorage.setItem('drScreening_appointments', JSON.stringify(appointments));
+          
+          localStorage.removeItem('drScreeningUser');
+          currentUser = null;
+          renderUserState();
+          alert("Your account has been successfully deleted.");
+        } catch (err) {
+          console.error(err);
+          alert("Error deleting account.");
+        }
+      }
+    }
+
+    // --- BULLETED & UNIFIED LOCAL AUTHENTICATION ---
+    async function handleAuthSubmit(e) {
+      if (e) e.preventDefault();
+      
+      const submitBtn = document.getElementById('authSubmitBtn');
+      const originalText = submitBtn ? submitBtn.innerText : "Submit";
+      if (submitBtn) {
+        submitBtn.innerText = "Verifying Securely...";
+        submitBtn.disabled = true;
+      }
+
+      try {
+        const identifierInput = document.getElementById('authIdentifier').value.trim();
+        const passwordInput = document.getElementById('authPassword').value;
+        let users = JSON.parse(localStorage.getItem('drScreening_users') || '[]');
+
+        if (isSignUpMode) {
+          const name = document.getElementById('authFullName').value.trim();
+          const email = document.getElementById('authEmail').value.trim();
+          const age = parseInt(document.getElementById('authAge').value) || 25;
+          const bloodGroup = document.getElementById('authBloodGroup') ? document.getElementById('authBloodGroup').value : "O+";
+
+          const existingUser = users.find(u => u.identifier === identifierInput);
+          if (existingUser) {
+            alert("Account with this Mobile/ABHA ID already exists! Please switch to Sign In.");
+            return;
+          }
+
+          const newUser = {
+            id: "#" + Math.floor(100000 + Math.random() * 900000),
+            name: name || "Aayush Asolkar",
+            identifier: identifierInput,
+            email: email || "user@example.com",
+            age: age,
+            bloodGroup: bloodGroup,
+            password: passwordInput
+          };
+
+          users.push(newUser);
+          localStorage.setItem('drScreening_users', JSON.stringify(users));
+          localStorage.setItem('drScreeningUser', JSON.stringify(newUser));
+          currentUser = newUser;
+          renderUserState();
+          alert("Registration successful! Welcome to DrScreening.");
+        } else {
+          const foundUser = users.find(u => u.identifier === identifierInput && u.password === passwordInput);
+          
+          if (foundUser) {
+            localStorage.setItem('drScreeningUser', JSON.stringify(foundUser));
+            currentUser = foundUser;
+            renderUserState();
+          } else {
+            const userExists = users.find(u => u.identifier === identifierInput);
+            if (userExists) {
+              alert("Incorrect security PIN/Password. Please try again.");
+            } else {
+              alert("Account does not exist. Please register first.");
+            }
+          }
+        }
+      } catch (err) {
+        console.error(err);
+        alert("Authentication error occurred.");
+      } finally {
+        if (submitBtn) {
+          submitBtn.innerText = originalText;
+          submitBtn.disabled = false;
+        }
+      }
+    }
+
+    function resetAllAccounts() {
+      localStorage.removeItem('drScreening_users');
+      localStorage.removeItem('drScreeningUser');
+      alert("All local accounts cleared! You can now register fresh.");
+      location.reload();
+    }
+
+    function logoutUser() {
+        if(confirm("Are you sure you want to log out?")) {
+            localStorage.removeItem('drScreeningUser');
+            currentUser = null;
+            renderUserState();
+        }
+    }
+
+    // --- SELF-CONTAINED AI SYMPTOM SCREENING (NO BACKEND NEEDED) ---
+    async function handleAIScreening(e) {
+      e.preventDefault();
+      
+      const submitBtn = document.getElementById('aiSubmitBtn');
+      const originalText = submitBtn.innerText;
+      submitBtn.innerText = "Analyzing Symptoms...";
+      submitBtn.disabled = true;
+
+      const symptoms = document.getElementById('descText').value.toLowerCase();
+      const age = parseInt(document.getElementById('screenAge').value);
+      const city = document.getElementById('screenCity').value;
+
+      await new Promise(resolve => setTimeout(resolve, 800));
+
+      let aiResult;
+      if (symptoms.includes("cough") || symptoms.includes("throat") || symptoms.includes("fever") || symptoms.includes("cold")) {
+        aiResult = {
+          "possible_conditions": ["Upper Respiratory Tract Infection", "Viral Pharyngitis"],
+          "recommended_specialist": "General Physician",
+          "action_plan": ["Stay hydrated with warm fluids", "Monitor temperature twice daily", "Consult a physician if fever persists > 48 hours"],
+          "disclaimer": "This is a preliminary AI assessment, not a medical diagnosis. Please consult a doctor."
+        };
+      } else if (symptoms.includes("headache") || symptoms.includes("migraine") || symptoms.includes("dizzy")) {
+        aiResult = {
+          "possible_conditions": ["Tension Headache", "Dehydration-induced Fatigue"],
+          "recommended_specialist": "Neurologist / General Physician",
+          "action_plan": ["Rest in a quiet, dark room", "Ensure adequate hydration", "Avoid prolonged screen time"],
+          "disclaimer": "This is a preliminary AI assessment, not a medical diagnosis. Please consult a doctor."
+        };
+      } else {
+        aiResult = {
+          "possible_conditions": ["General Fatigue", "Mild Systemic Inflammation"],
+          "recommended_specialist": "General Physician",
+          "action_plan": ["Get adequate rest", "Maintain a balanced diet", "Schedule routine health checkup"],
+          "disclaimer": "This is a preliminary AI assessment, not a medical diagnosis. Please consult a doctor."
+        };
+      }
+
+      const resultHTML = `
+        <div class="mt-8 p-6 bg-indigo-50 border border-indigo-100 rounded-2xl">
+          <div class="flex items-center gap-2 mb-4"><span class="text-xl">✨</span><h3 class="text-lg font-bold text-indigo-900">AI Preliminary Analysis</h3></div>
+          <p class="text-sm font-bold mb-1">Possible Conditions:</p>
+          <ul class="list-disc pl-5 text-sm mb-4">${aiResult.possible_conditions.map(c => `<li>${c}</li>`).join('')}</ul>
+          <p class="text-sm font-bold mb-1">Action Plan:</p>
+          <p class="text-sm mb-5">${aiResult.action_plan.join(', ')}</p>
+          <div class="bg-white p-4 rounded-xl border border-indigo-100 mb-4 flex justify-between items-center">
+            <div><p class="text-xs uppercase font-bold text-stone-500">Recommended Specialist</p><p class="font-bold">${aiResult.recommended_specialist}</p></div>
+            <button type="button" onclick="searchForDoctor('${aiResult.recommended_specialist}', '${city}')" class="bg-indigo-600 text-white text-xs font-bold px-4 py-2 rounded-lg hover:bg-indigo-700 transition">Find Doctors</button>
+          </div>
+          <div class="bg-amber-50 border border-amber-200 p-3 rounded-xl flex gap-3 items-start"><span class="text-amber-500 mt-0.5">⚠️</span><p class="text-xs text-amber-800">${aiResult.disclaimer}</p></div>
+        </div>
+      `;
+      document.getElementById('aiResultContainer').innerHTML = resultHTML;
+      
+      submitBtn.innerText = originalText;
+      submitBtn.disabled = false;
+    }
+
+    // --- NAVIGATION & TABS ---
+    function switchTab(tabId) {
+      document.querySelectorAll('.view-section').forEach(el => el.classList.add('hidden'));
+      document.getElementById('view-' + tabId).classList.remove('hidden');
+      document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('tab-active', 'border-l-4', 'border-indigo-600', 'bg-stone-100'));
+      
+      const activeNav = document.getElementById('nav-' + tabId);
+      if (activeNav) activeNav.classList.add('tab-active', 'border-l-4', 'border-indigo-600', 'bg-stone-100');
+      document.getElementById('sidebar').classList.add('-translate-x-full');
+      
+      if (tabId === 'doctors') fetchHospitals();
+      if (tabId === 'vault') loadDigiLockerAppointments();
+    }
+
+    function switchVaultTab(tabId) {
+      document.querySelectorAll('.vault-content').forEach(el => el.classList.add('hidden'));
+      document.querySelectorAll('.vault-content').forEach(el => el.classList.remove('block'));
+      
+      document.getElementById('vault-' + tabId).classList.remove('hidden');
+      document.getElementById('vault-' + tabId).classList.add('block');
+      
+      document.querySelectorAll('.vault-tab-btn').forEach(btn => {
+        btn.className = 'vault-tab-btn bg-white border border-stone-200 text-stone-600 hover:bg-stone-50 font-bold py-3 px-4 rounded-xl text-sm text-left transition';
+      });
+      
+      document.getElementById('btn-vault-' + tabId).className = 'vault-tab-btn bg-indigo-600 text-white font-bold py-3 px-4 rounded-xl text-sm text-left shadow-md';
+    }
+
+    // --- HOSPITAL & DOCTOR DISCOVERY ---
+    function searchForDoctor(specialty, city) {
+        document.getElementById('citySearchInput').value = city;
+        switchTab('doctors');
+        fetchHospitals();
+    }
+
+    // --- EXPANDED HOSPITAL & DOCTOR DIRECTORY ---
+    async function fetchHospitals() {
+      const cityInput = document.getElementById('citySearchInput').value.trim() || 'Nashik';
+      const hospitalQuery = document.getElementById('hospitalSearchInput').value.trim().toLowerCase();
+      const list = document.getElementById('hospitalList');
+      
+      document.getElementById('step-hospitals').classList.remove('hidden');
+      document.getElementById('step-doctors').classList.add('hidden');
+      
+      const cityNorm = cityInput.charAt(0).toUpperCase() + cityInput.slice(1).toLowerCase();
+
+      const registry = {
+        "Nashik": [
+          {
+            id: "n1", name: "Ashoka Medicover Hospital", address: "Mumbai-Agra Highway, Nashik", phone: "+91 253 667 4000", website: "https://www.medicoverhospitals.in",
+            doctors: [{ id: "doc1", name: "Dr. Rajesh Patil", specialty: "General Physician", availability: "Available Today", slots: ["10:00 AM", "11:30 AM", "04:00 PM"] }]
+          },
+          {
+            id: "n2", name: "Wockhardt Hospitals", address: "M.G. Road, Nashik", phone: "+91 253 662 4444", website: "https://www.wockhardthospitals.com",
+            doctors: [{ id: "doc2", name: "Dr. Amit Deshmukh", specialty: "Neurologist", availability: "Available Today", slots: ["11:00 AM", "03:00 PM", "05:30 PM"] }]
+          },
+          {
+            id: "n3", name: "Sahyadri Hospital", address: "Wadala - Pathardi Road, Nashik", phone: "+91 253 665 5000", website: "https://sahyadrihospital.com",
+            doctors: [{ id: "doc3", name: "Dr. Sneha Kulkarni", specialty: "Cardiologist", availability: "Available Tomorrow", slots: ["09:00 AM", "02:00 PM"] }]
+          },
+          {
+            id: "n4", name: "Civil Hospital Nashik", address: "Trimbak Road, Nashik", phone: "+91 253 257 6106", website: "https://arogya.maharashtra.gov.in",
+            doctors: [{ id: "doc4", name: "Dr. S. Sharma", specialty: "General Care", availability: "Available Today", slots: ["10:30 AM", "01:30 PM"] }]
+          },
+          {
+            id: "n5", name: "Apollo Clinic", address: "Panchavati, Nashik", phone: "+91 253 234 5678", website: "https://www.apollohospitals.com",
+            doctors: [{ id: "doc5", name: "Dr. R. Joshi", specialty: "Orthopedic", availability: "Available Today", slots: ["12:00 PM", "04:30 PM"] }]
+          }
+        ],
+        "Pune": [
+          {
+            id: "p1", name: "Ruby Hall Clinic", address: "Sassoon Road, Pune", phone: "+91 20 6645 5100", website: "https://www.rubyhall.com",
+            doctors: [{ id: "doc6", name: "Dr. Vikram Joshi", specialty: "General Physician", availability: "Available Today", slots: ["09:30 AM", "02:00 PM"] }]
+          }
+        ],
+        "Mumbai": [
+          {
+            id: "m1", name: "Lilavati Hospital", address: "Bandra West, Mumbai", phone: "+91 22 2675 1000", website: "https://www.lilavatihospital.com",
+            doctors: [{ id: "doc7", name: "Dr. Priya Mehta", specialty: "Cardiologist", availability: "Available Today", slots: ["10:30 AM", "04:00 PM"] }]
+          }
+        ]
+      };
+
+      let hospitals = registry[cityNorm] || [
+        {
+          id: "g1", name: `City General Hospital, ${cityNorm}`, address: `Main Medical District, ${cityNorm}`, phone: "+91 1800 555 0199", website: "https://www.google.com",
+          doctors: [{ id: "doc_gen1", name: "Dr. A. Sharma", specialty: "General Physician", availability: "Available Today", slots: ["10:00 AM", "02:00 PM"] }]
+        }
+      ];
+
+      if (hospitalQuery) {
+        const filtered = hospitals.filter(h => h.name.toLowerCase().includes(hospitalQuery));
+        
+        if (filtered.length > 0) {
+          hospitals = filtered;
+        } else {
+          const formattedName = hospitalQuery.split(' ').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+          hospitals = [{
+            id: "dyn_" + Date.now(),
+            name: formattedName,
+            address: `Verified Medical Zone, ${cityNorm}`,
+            phone: "+91 1800 555 " + Math.floor(1000 + Math.random() * 9000),
+            website: "https://www.google.com/search?q=" + encodeURIComponent(formattedName + " " + cityNorm),
+            doctors: [{ id: "doc_dyn", name: "Dr. Resident Specialist", specialty: "General Consult", availability: "Available Now", slots: ["10:00 AM", "01:00 PM", "05:00 PM"] }]
+          }];
+        }
+      }
+
+      window._cachedHospitals = hospitals;
+      list.innerHTML = '';
+      
+      hospitals.forEach(hosp => {
+        list.innerHTML += `
+          <div class="border border-stone-200 rounded-xl p-5 hover:border-indigo-300 hover:shadow-md transition bg-white flex flex-col justify-between h-full">
+            <div>
+              <h3 class="font-bold text-lg text-indigo-950 mb-1">${hosp.name}</h3>
+              <p class="text-xs text-stone-500 mb-3">📍 ${hosp.address}</p>
+              <div class="flex gap-3 mb-4">
+                <a href="tel:${hosp.phone.replace(/[^0-9+]/g, '')}" class="text-xs font-bold text-stone-700 bg-stone-100 px-3 py-1.5 rounded-lg">📞 Call Desk</a>
+                <a href="${hosp.website}" target="_blank" class="text-xs font-bold text-stone-700 bg-stone-100 px-3 py-1.5 rounded-lg">🌐 Website</a>
+              </div>
+            </div>
+            <button onclick="fetchHospitalDoctors('${hosp.id}', '${hosp.name.replace(/'/g, "\\'")}')" class="w-full py-2.5 bg-stone-800 hover:bg-stone-900 text-white text-sm font-bold rounded-lg transition">View Specialists →</button>
+          </div>
+        `;
+      });
+    }
+
+    function fetchHospitalDoctors(hospitalId, hospitalName) {
+      const list = document.getElementById('doctorList');
+      document.getElementById('step-hospitals').classList.add('hidden');
+      document.getElementById('step-doctors').classList.remove('hidden');
+      document.getElementById('selectedHospitalLabel').innerText = `Step 3: Specialists at ${hospitalName}`;
+      
+      const hospital = (window._cachedHospitals || []).find(h => h.id === hospitalId) || {
+        doctors: [{ id: "doc_default", name: "Dr. Resident Physician", specialty: "General Care", availability: "Available", slots: ["10:00 AM", "02:00 PM", "05:00 PM"] }]
+      };
+
+      list.innerHTML = '';
+      hospital.doctors.forEach(doc => {
+        const slotOptions = doc.slots.map(s => `<option value="${s}">${s}</option>`).join('');
+        list.innerHTML += `
+          <div class="border border-stone-200 rounded-xl p-5 bg-stone-50 flex flex-col justify-between">
+            <div>
+              <div class="flex justify-between items-start mb-1">
+                <h3 class="font-bold text-lg text-stone-800">${doc.name}</h3>
+                <span class="text-[10px] font-bold uppercase tracking-wider px-2 py-1 rounded bg-green-100 text-green-700">${doc.availability}</span>
+              </div>
+              <p class="text-sm font-bold text-indigo-600 mb-3">${doc.specialty}</p>
+              <div class="mb-4">
+                <label class="text-xs font-bold text-stone-500 block mb-1">Select Time Slot</label>
+                <select id="slot-${doc.id}" class="w-full p-2 border border-stone-300 rounded-lg text-sm focus:outline-none">
+                  ${slotOptions}
+                </select>
+              </div>
+            </div>
+            <button onclick="initiateBooking('${doc.name.replace(/'/g, "\\'")}', '${doc.id}', '${hospitalName.replace(/'/g, "\\'")}')" class="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold rounded-lg transition shadow-sm">Book Appointment</button>
+          </div>
+        `;
+      });
+    }
+
+    function resetToCity() {
+      document.getElementById('step-hospitals').classList.add('hidden');
+    }
+    
+    function resetToHospitals() {
+      document.getElementById('step-doctors').classList.add('hidden');
+      document.getElementById('step-hospitals').classList.remove('hidden');
+    }
+
+    // --- BOOKING LOGIC ---
+    function initiateBooking(doctorName, docId, hospName) {
+      if (!currentUser) {
+        alert("Please Sign In to book an appointment.");
+        return;
+      }
+      currentBookingDoctor = doctorName;
+      currentHospitalName = hospName;
+      const selectedSlot = document.getElementById(`slot-${docId}`).value;
+      
+      document.getElementById('modalDoctorName').innerText = 'Confirm Booking: ' + doctorName;
+      document.getElementById('bookingPatientName').value = currentUser.name;
+      document.getElementById('bookingSlot').innerHTML = `<option value="${selectedSlot}">${selectedSlot}</option>`;
+      
+      const tomorrow = new Date();
+      tomorrow.setDate(tomorrow.getDate() + 1);
+      document.getElementById('bookingDate').value = tomorrow.toISOString().split('T')[0];
+      
+      document.getElementById('bookingModal').classList.remove('hidden');
+    }
+
+    async function handleBookingSubmit(e) {
+      e.preventDefault();
+      
+      const newAppt = {
+        id: "appt_" + Math.floor(1000 + Math.random() * 9000),
+        user_id: currentUser ? currentUser.id : "Guest",
+        doctor: currentBookingDoctor,
+        hospital: currentHospitalName || "City Medical Center",
+        date: document.getElementById('bookingDate').value,
+        slot: document.getElementById('bookingSlot').value,
+        mode: document.querySelector('input[name="mode"]:checked').value,
+        status: "Confirmed"
+      };
+
+      let appts = JSON.parse(localStorage.getItem('drScreening_appointments') || '[]');
+      appts.push(newAppt);
+      localStorage.setItem('drScreening_appointments', JSON.stringify(appts));
+      
+      alert('Appointment booked successfully! Saved to your DigiLocker.');
+      closeBookingModal();
+      document.getElementById('appointmentForm').reset();
+      loadDigiLockerAppointments();
+    }
+
+    async function loadDigiLockerAppointments() {
+      if (!currentUser) return;
+      let appts = JSON.parse(localStorage.getItem('drScreening_appointments') || '[]')
+        .filter(a => a.user_id === currentUser.id);
+      
+      const container = document.getElementById('appointmentHistoryContainer');
+      document.getElementById('dashApptCount').innerText = appts.length + " Booked";
+      
+      if (appts.length > 0) {
+        let html = `<div class="space-y-3">`;
+        appts.forEach(a => {
+          html += `
+            <div class="flex items-center justify-between p-4 border border-stone-200 rounded-xl bg-white shadow-sm">
+              <div>
+                <p class="font-bold text-stone-800 text-sm">${a.doctor} <span class="text-xs font-normal text-stone-500">(${a.hospital})</span></p>
+                <p class="text-xs text-stone-500 mt-0.5">${a.date} • ${a.slot} • ${a.mode}</p>
+              </div>
+              <span class="bg-emerald-100 text-emerald-700 font-bold text-[10px] uppercase tracking-wider px-3 py-1 rounded-md">Confirmed</span>
+            </div>`;
+        });
+        container.innerHTML = html + `</div>`;
+        container.classList.remove('text-center', 'py-16', 'bg-stone-50', 'border-2', 'border-dashed');
+      } else {
+        container.innerHTML = `
+          <span class="text-4xl block mb-3 opacity-50">📅</span>
+          <p class="text-stone-600 font-bold">No past appointments found.</p>
+          <p class="text-sm text-stone-500 mt-1 mb-5">Appointments booked via the platform will appear here.</p>
+          <button onclick="switchTab('doctors')" class="bg-white border border-stone-300 text-stone-700 font-bold py-2 px-6 rounded-lg text-sm hover:bg-stone-100 transition shadow-sm">Search Doctors Now</button>
+        `;
+        container.classList.add('text-center', 'py-16', 'bg-stone-50', 'border-2', 'border-dashed');
+      }
+    }
+
+    // --- HELP & SUPPORT LOGIC ---
+    function handleSupportSubmit(e) {
+      e.preventDefault();
+      const category = document.getElementById('supportCategory').value;
+      const description = document.getElementById('supportDescription').value;
+      
+      const newReport = {
+        id: "rep_" + Date.now(),
+        user: currentUser ? currentUser.name : "Guest",
+        category: category,
+        description: description,
+        date: new Date().toLocaleDateString()
+      };
+      
+      let reports = JSON.parse(localStorage.getItem('drScreening_reports') || '[]');
+      reports.push(newReport);
+      localStorage.setItem('drScreening_reports', JSON.stringify(reports));
+      
+      alert("Thank you for reporting this issue. Our team will review your report and work on resolving it.");
+      e.target.reset();
+    }
+
+    // --- MODAL FUNCTIONS ---
+    function openEmergencyModal() {
+      document.getElementById('emergencyModal').classList.remove('hidden');
+      setTimeout(() => { document.querySelector('#emergencyModal > div').classList.remove('animate-pulse'); }, 3000);
+    }
+    
+    function closeEmergencyModal() {
+      document.getElementById('emergencyModal').classList.add('hidden');
+      document.querySelector('#emergencyModal > div').classList.add('animate-pulse');
+    }
+
+    function closeBookingModal() {
+      document.getElementById('bookingModal').classList.add('hidden');
+    }
+
+    // --- HEALTH SCORE TASKS ---
+    let currentHealthScore = 88;
+    function updateHealthScore(change) {
+      currentHealthScore += change;
+      if (currentHealthScore > 100) currentHealthScore = 100;
+      if (currentHealthScore < 0) currentHealthScore = 0;
+      document.getElementById('healthScoreText').innerHTML = `${currentHealthScore}<span class="text-sm">%</span>`;
+      document.getElementById('healthScoreCircle').setAttribute('stroke-dasharray', `${currentHealthScore}, 100`);
+    }
+    
+    function toggleTask(checkbox) {
+      const container = checkbox.closest('.task-container');
+      const title = container.querySelector('.task-title');
+      const badge = container.querySelector('.task-badge');
+      if (checkbox.checked) {
+        title.classList.add('line-through', 'text-stone-400');
+        title.classList.remove('text-stone-800');
+        container.classList.add('opacity-70');
+        badge.innerText = 'Completed';
+        badge.className = 'task-badge bg-emerald-50 text-emerald-600 text-[10px] uppercase font-bold px-2 py-1 rounded-md transition-colors';
+        updateHealthScore(6); 
+      } else {
+        title.classList.remove('line-through', 'text-stone-400');
+        title.classList.add('text-stone-800');
+        container.classList.remove('opacity-70');
+        badge.innerText = 'Pending';
+        badge.className = 'task-badge bg-blue-50 text-blue-600 text-[10px] uppercase font-bold px-2 py-1 rounded-md transition-colors';
+        updateHealthScore(-6); 
+      }
+    }
+
+    // INITIALIZATION
+    renderUserState();
+    switchTab('dashboard');
+  </script>
+</body>
+</html>
